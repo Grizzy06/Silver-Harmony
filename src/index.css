@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-ivory: #F6F1E7;
+  --color-sand-light: #EDE3D2;
+  --color-sand: #E2C799;
+  --color-gold: #C58E2B;
+  --color-gold-hover: #B07B1E;
+  --color-espresso: #583A21;
+  --color-espresso-muted: #735237;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    color: #583A21;
+    background-color: #F6F1E7;
+    scroll-behavior: smooth;
+  }
+
+  /* Senior-friendly accessibility toggle: Large Text Mode */
+  html.text-scale-large {
+    font-size: 18.5px;
+  }
+
+  body {
+    font-size: 1.125rem; /* 18px minimum in standard mode, ~20.8px in large mode */
+    line-height: 1.65;
+    color: #583A21;
+    background-color: #F6F1E7;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  button, a, select, input {
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  :focus-visible {
+    outline: 3px solid #C58E2B;
+    outline-offset: 3px;
+  }
+}
+
+.brand-gradient-strip {
+  background: linear-gradient(90deg, #F6F1E7 0%, #E2C799 35%, #C58E2B 70%, #583A21 100%);
+}
+
+.brand-gradient-surface {
+  background: linear-gradient(135deg, #F6F1E7 0%, #EDE3D2 48%, #E2C799 100%);
+}
+
+.linen-card {
+  background-color: #FBF8F2;
+  border: 1px solid #E2C799;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

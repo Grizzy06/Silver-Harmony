@@ -1,0 +1,8 @@
+{
+  "name": "Remix Silver Harmony — Health \u0026 Connection Club",
+  "description": "An upscale social, wellness, and light-activity sanctuary for older adults blending boutique hospitality luxury with senior-friendly effortlessness.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
