@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import { SilverHarmonyLogo } from './SilverHarmonyLogo';
@@ -37,7 +37,18 @@ function LanguageSelect({ className }: { className: string }) {
 export function Navbar({ activeNavKey, onNavigate, onBookVisit }: NavbarProps) {
   const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [largeText, setLargeText] = useState(() => {
+    try { return localStorage.getItem('silver-harmony-large-text') === 'true'; }
+    catch { return false; }
+  });
   const menuButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.textSize = largeText ? 'large' : 'normal';
+    document.documentElement.style.fontSize = largeText ? '20px' : '16px';
+    try { localStorage.setItem('silver-harmony-large-text', String(largeText)); }
+    catch { /* The choice still works when browser storage is unavailable. */ }
+  }, [largeText]);
 
   function navigate(id: string) {
     setMenuOpen(false);
@@ -53,7 +64,7 @@ export function Navbar({ activeNavKey, onNavigate, onBookVisit }: NavbarProps) {
     }}>
       <div className="site-container header-content">
         <button type="button" className="wordmark" onClick={() => navigate('hero')} aria-label={t('Silver Harmony home')}>
-          <SilverHarmonyLogo className="size-10 shrink-0" />
+          <SilverHarmonyLogo className="size-13 shrink-0" />
           <span lang="en">Silver Harmony</span>
         </button>
 
@@ -63,10 +74,16 @@ export function Navbar({ activeNavKey, onNavigate, onBookVisit }: NavbarProps) {
               {t(label)}
             </button>
           ))}
+          <button type="button" className="mobile-text-size" onClick={() => setLargeText(!largeText)}>
+            {t('Text size')}: {largeText ? t('Large') : t('Medium')}
+          </button>
           <LanguageSelect className="mobile-language" />
         </nav>
 
         <div className="header-actions">
+          <button type="button" className="text-size-control" onClick={() => setLargeText(!largeText)} aria-label={`${t('Text size')}: ${largeText ? t('Large') : t('Medium')}`}>
+            {t('Text size')}: <strong>{largeText ? t('Large') : t('Medium')}</strong>
+          </button>
           <LanguageSelect className="desktop-language" />
           <button type="button" className="button-primary" onClick={() => { setMenuOpen(false); onBookVisit(); }}>
             {t('Book a visit')}

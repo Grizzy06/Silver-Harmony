@@ -17,6 +17,7 @@ interface ChatTurn extends ChatReply {
 export function ClubChat({ onInquiry, onViewSchedule }: ClubChatProps) {
   const { language, t } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [scrolling, setScrolling] = useState(false);
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -24,6 +25,20 @@ export function ClubChat({ onInquiry, onViewSchedule }: ClubChatProps) {
   const input = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
+
+  useEffect(() => {
+    let idleTimer: ReturnType<typeof setTimeout>;
+    const handleScroll = () => {
+      setScrolling(true);
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => setScrolling(false), 350);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      clearTimeout(idleTimer);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (open) {
@@ -63,7 +78,8 @@ export function ClubChat({ onInquiry, onViewSchedule }: ClubChatProps) {
         <button
           type="button"
           ref={launcher}
-          className="button-primary"
+          className="button-primary club-chat-launcher"
+          data-scrolling={scrolling}
           aria-expanded={false}
           aria-controls="club-chat-panel"
           onClick={() => setOpen(true)}

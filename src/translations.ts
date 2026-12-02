@@ -1,4 +1,7 @@
 export const viUi = {
+  "Text size": "Cỡ chữ",
+  "Medium": "Vừa",
+  "Large": "To",
   "Language": "Ngôn ngữ",
   "Silver Harmony home": "Trang chủ Silver Harmony",
   "Primary navigation": "Điều hướng chính",

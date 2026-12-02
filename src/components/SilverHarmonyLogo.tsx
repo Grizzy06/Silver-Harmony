@@ -17,6 +17,7 @@ export const SilverHarmonyLogo: React.FC<SilverHarmonyLogoProps> = ({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
+      style={{ color: '#c48b27' }}
       aria-hidden="true"
     >
 
