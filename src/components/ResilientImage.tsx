@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { SilverHarmonyLogo } from './SilverHarmonyLogo';
+import { useLanguage } from '../i18n';
+import { useState } from 'react';
 
 interface ResilientImageProps {
   src: string;
@@ -9,36 +9,17 @@ interface ResilientImageProps {
   loading?: 'eager' | 'lazy';
 }
 
-export const ResilientImage: React.FC<ResilientImageProps> = ({
-  src,
-  alt,
-  className = '',
-  fallbackTitle,
-  loading = 'lazy',
-}) => {
-  const [hasError, setHasError] = useState(false);
+export function ResilientImage({ src, alt, className = '', fallbackTitle, loading = 'lazy' }: ResilientImageProps) {
+  const { t } = useLanguage();
+  const [failedSource, setFailedSource] = useState<string | null>(null);
 
-  if (hasError) {
+  if (failedSource === src) {
     return (
-      <div
-        role="img"
-        aria-label={alt}
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#EDE3D2] via-[#E2C799]/60 to-[#C58E2B]/30 text-[#583A21] p-6 text-center ${className}`}
-      >
-        <SilverHarmonyLogo className="w-12 h-12 mb-3 opacity-80" variant="espresso" />
-        <span className="font-serif text-lg font-medium">{fallbackTitle || 'Silver Harmony'}</span>
+      <div role="img" aria-label={alt} className={`grid place-content-center bg-linen p-5 text-center text-muted ${className}`}>
+        <span>{fallbackTitle || t('Photo unavailable')}</span>
       </div>
     );
   }
 
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading={loading}
-      referrerPolicy="no-referrer"
-      onError={() => setHasError(true)}
-      className={className}
-    />
-  );
-};
+  return <img src={src} alt={alt} loading={loading} decoding="async" onError={() => setFailedSource(src)} className={className} />;
+}

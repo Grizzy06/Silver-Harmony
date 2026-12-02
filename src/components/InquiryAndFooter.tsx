@@ -1,362 +1,252 @@
-import React, { useEffect, useState } from 'react';
-import {
-  ArrowUpRight,
-  CheckCircle2,
-  Clock,
-  MapPin,
-  MessageCircle,
-  Phone,
-} from 'lucide-react';
+import { useLanguage } from '../i18n';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { CLUB_PHONE, CLUB_PHONE_LINK, PHOTO_ALT, PHOTO_CREDITS } from '../data/clubData';
 import { SilverHarmonyLogo } from './SilverHarmonyLogo';
-import { PageView } from './Navbar';
+import type { PageView } from './Navbar';
 
-export type InquiryInterest =
-  | 'Private Club Tour'
-  | 'Membership Plans'
-  | 'Door-to-Door Transport';
+const interests = ['Private Club Tour', 'Membership Plans', 'Door-to-Door Transport'] as const;
 
-interface InquiryAndFooterProps {
-  defaultInterest: InquiryInterest;
-  onNavigate: (view: PageView, sectionId?: string) => void;
-  onChannelNotice: (message: string) => void;
+export type InquiryInterest = (typeof interests)[number];
+
+const formUrl = (import.meta.env.VITE_INQUIRY_FORM_URL ?? '').trim();
+const formId = /^https:\/\/formspree\.io\/f\/([a-z0-9]+)\/?$/i.exec(formUrl)?.[1];
+const inquiryEndpoint = formId ? `https://formspree.io/f/${formId}` : null;
+
+type InquiryStep = 'edit' | 'review' | 'sent';
+type Delivery = 'idle' | 'sending' | 'failed' | 'rateLimited';
+
+interface InquiryProps {
+  request: { interest: InquiryInterest };
+  onChannelNotice: (channel: string) => void;
 }
 
-export const InquiryAndFooter: React.FC<InquiryAndFooterProps> = ({
-  defaultInterest,
-  onNavigate,
-  onChannelNotice,
-}) => {
+export function InquiryAndFooter({ request, onChannelNotice }: InquiryProps) {
+  const { t } = useLanguage();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [interest, setInterest] = useState<InquiryInterest>(defaultInterest);
-  const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [interest, setInterest] = useState(request.interest);
+  const [error, setError] = useState<'name' | 'phone' | null>(null);
+  const [step, setStep] = useState<InquiryStep>('edit');
+  const [delivery, setDelivery] = useState<Delivery>('idle');
+  const sending = useRef(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const phoneInput = useRef<HTMLInputElement>(null);
+  const formHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    setInterest(defaultInterest);
-  }, [defaultInterest]);
+    if (sending.current) return;
+    setInterest(request.interest);
+    setStep('edit');
+    setDelivery('idle');
+  }, [request]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedName = fullName.trim();
-    const cleanedPhone = phone.replace(/[^\d+]/g, '');
+  useEffect(() => {
+    if (step !== 'edit') formHeading.current?.focus({ preventScroll: true });
+  }, [step]);
 
-    if (trimmedName.length < 2) {
-      setError('Please share your name so our concierge can greet you warmly.');
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (fullName.trim().length < 2) {
+      setError('name');
+      nameInput.current?.focus();
       return;
     }
-    if (cleanedPhone.length < 8) {
-      setError('Please enter a valid phone number so we can call you back.');
+    const digits = phone.replace(/[^\d]/g, '');
+    if (digits.length < 8 || digits.length > 15) {
+      setError('phone');
+      phoneInput.current?.focus();
       return;
     }
-
     setError(null);
-    setSubmitted(true);
-  };
+    setStep('review');
+  }
+
+
+  async function sendInquiry() {
+    if (!inquiryEndpoint || step !== 'review' || sending.current) return;
+
+    sending.current = true;
+    setDelivery('sending');
+    const fields = new FormData();
+    fields.set('name', fullName.trim());
+    fields.set('phone', phone.trim());
+    fields.set('interest', t(interest));
+    fields.set('subject', 'Silver Harmony — Yêu cầu ghé thăm');
+
+    try {
+      const response = await fetch(inquiryEndpoint, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: fields,
+        credentials: 'omit',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.status === 429) {
+        setDelivery('rateLimited');
+        return;
+      }
+      if (!response.ok) {
+        setDelivery('failed');
+        return;
+      }
+      const result = await response.json();
+      if (typeof result?.next !== 'string' && result?.ok !== true) {
+        setDelivery('failed');
+        return;
+      }
+
+      setFullName('');
+      setPhone('');
+      setDelivery('idle');
+      setStep('sent');
+    } catch {
+      setDelivery('failed');
+    } finally {
+      sending.current = false;
+    }
+  }
+
+  function returnToForm() {
+    if (step === 'sent') setInterest(request.interest);
+    setDelivery('idle');
+    setStep('edit');
+    window.requestAnimationFrame(() => nameInput.current?.focus());
+  }
 
   return (
-    <>
-      {/* Section 8A: Direct Inquiry Card (3 Simple Fields) */}
-      <section id="inquiry" className="py-20 lg:py-28 bg-[#F6F1E7]">
-        <div className="max-w-[1160px] mx-auto px-5 sm:px-8">
-          <div className="rounded-[2rem] bg-[#FBF8F2] border border-[#E2C799] p-8 sm:p-12 lg:p-14 shadow-[0_16px_44px_rgba(88,58,33,0.07)]">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-              {/* Left Concierge Welcome & Direct Contact */}
-              <div className="lg:col-span-5 space-y-6">
-                <div>
-                  <p className="text-sm sm:text-base font-medium text-[#C58E2B] tracking-wide mb-3">
-                    Warm Personal Concierge
-                  </p>
-                  <h2
-                    className="font-serif font-medium text-[#583A21] leading-[1.12] mb-4"
-                    style={{ fontSize: 'clamp(2.1rem, 3.3vw, 3.1rem)' }}
-                  >
-                    We Would Love to Welcome You Over Tea
-                  </h2>
-                  <p className="text-lg text-[#735237] leading-relaxed">
-                    Leave your name and phone number below. Our Family Concierge will call you back within two hours—with zero pressure and complete warmth.
-                  </p>
-                </div>
-
-                {/* Direct Click-to-Call / WhatsApp / Zalo Badges */}
-                <div className="pt-4 border-t border-[#E2C799]/80 space-y-3">
-                  <p className="text-sm font-semibold text-[#583A21]">
-                    Prefer to Reach Us Directly?
-                  </p>
-                  <div className="flex flex-col sm:flex-row lg:flex-col gap-3">
-                    <a
-                      href="tel:+842438906688"
-                      className="inline-flex items-center justify-between gap-3 px-5 py-3.5 rounded-2xl bg-[#EDE3D2]/85 hover:bg-[#E2C799]/75 border border-[#E2C799] text-[#583A21] font-semibold transition-colors min-h-[52px]"
-                    >
-                      <span className="inline-flex items-center gap-3">
-                        <Phone className="w-5 h-5 text-[#C58E2B]" />
-                        <span className="tabular-nums">+84 24 3890 6688</span>
-                      </span>
-                      <span className="text-sm text-[#735237]">Call Concierge</span>
-                    </a>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onChannelNotice(
-                            'WhatsApp Concierge (Hanoi): +84 24 3890 6688 — Available daily 7:30 AM – 8:00 PM.'
-                          )
-                        }
-                        className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#F6F1E7] hover:bg-[#EDE3D2] border border-[#E2C799] text-[#583A21] text-base font-semibold min-h-[50px] transition-colors"
-                      >
-                        <MessageCircle className="w-5 h-5 text-[#C58E2B]" />
-                        <span>WhatsApp</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onChannelNotice(
-                            'Zalo Official Account: Silver Harmony Club Hanoi (+84 24 3890 6688).'
-                          )
-                        }
-                        className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#F6F1E7] hover:bg-[#EDE3D2] border border-[#E2C799] text-[#583A21] text-base font-semibold min-h-[50px] transition-colors"
-                      >
-                        <MessageCircle className="w-5 h-5 text-[#C58E2B]" />
-                        <span>Zalo</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Uncluttered 3-Field Form */}
-              <div className="lg:col-span-7">
-                {submitted ? (
-                  <div className="rounded-3xl bg-[#EDE3D2]/70 border border-[#C58E2B]/60 p-8 sm:p-10 space-y-5">
-                    <CheckCircle2 className="w-12 h-12 text-[#C58E2B]" />
-                    <h3 className="font-serif text-3xl font-semibold text-[#583A21]">
-                      Thank You, {fullName}
-                    </h3>
-                    <p className="text-lg text-[#583A21]/90 leading-relaxed">
-                      Our Family Concierge has received your request regarding{' '}
-                      <strong>{interest}</strong> and will call{' '}
-                      <strong className="tabular-nums">{phone}</strong> shortly during club hours (7:30 AM – 8:00 PM).
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSubmitted(false);
-                        setFullName('');
-                        setPhone('');
-                      }}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-[#583A21]/30 bg-[#F6F1E7] hover:bg-[#EDE3D2] text-[#583A21] text-base font-semibold min-h-[48px] transition-colors"
-                    >
-                      Submit Another Inquiry
-                    </button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSubmit} noValidate className="space-y-6">
-                    <div>
-                      <label
-                        htmlFor="inquiry-name"
-                        className="block text-base font-semibold text-[#583A21] mb-2"
-                      >
-                        Full Name
-                      </label>
-                      <input
-                        id="inquiry-name"
-                        type="text"
-                        required
-                        autoComplete="name"
-                        placeholder="e.g., Mrs. Lan Phuong Nguyen"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        className="w-full rounded-2xl bg-[#F6F1E7] border border-[#E2C799] focus:border-[#C58E2B] px-5 py-4 text-lg text-[#583A21] placeholder:text-[#735237]/60 min-h-[58px]"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="inquiry-phone"
-                        className="block text-base font-semibold text-[#583A21] mb-2"
-                      >
-                        Phone Number
-                      </label>
-                      <input
-                        id="inquiry-phone"
-                        type="tel"
-                        required
-                        autoComplete="tel"
-                        placeholder="e.g., 090 123 4567"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        className="w-full rounded-2xl bg-[#F6F1E7] border border-[#E2C799] focus:border-[#C58E2B] px-5 py-4 text-lg text-[#583A21] placeholder:text-[#735237]/60 tabular-nums min-h-[58px]"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="inquiry-interest"
-                        className="block text-base font-semibold text-[#583A21] mb-2"
-                      >
-                        Area of Interest
-                      </label>
-                      <select
-                        id="inquiry-interest"
-                        value={interest}
-                        onChange={(e) =>
-                          setInterest(e.target.value as InquiryInterest)
-                        }
-                        className="w-full rounded-2xl bg-[#F6F1E7] border border-[#E2C799] focus:border-[#C58E2B] px-5 py-4 text-lg text-[#583A21] min-h-[58px] cursor-pointer"
-                      >
-                        <option value="Private Club Tour">Private Club Tour</option>
-                        <option value="Membership Plans">Membership Plans</option>
-                        <option value="Door-to-Door Transport">
-                          Door-to-Door Transport
-                        </option>
-                      </select>
-                    </div>
-
-                    {error && (
-                      <p
-                        role="alert"
-                        className="text-base font-medium text-[#8B3A21] bg-[#F5E4DC] border border-[#D8A592] rounded-xl px-4 py-3"
-                      >
-                        {error}
-                      </p>
-                    )}
-
-                    <button
-                      type="submit"
-                      className="w-full inline-flex items-center justify-center gap-4 px-8 py-4 rounded-full bg-[#C58E2B] hover:bg-[#B07B1E] text-[#F6F1E7] text-lg font-semibold shadow-md transition-colors min-h-[60px]"
-                    >
-                      <span>Request a Callback</span>
-                      <span
-                        className="w-10 h-10 rounded-full bg-[#583A21] text-[#F6F1E7] flex items-center justify-center"
-                        aria-hidden="true"
-                      >
-                        <ArrowUpRight className="w-5 h-5" />
-                      </span>
-                    </button>
-                  </form>
-                )}
-              </div>
-            </div>
+    <section id="inquiry" className="section-space inquiry-section" aria-labelledby="inquiry-title">
+      <div className="site-container split-section">
+        <div>
+          <h2 className="section-title" id="inquiry-title">{t("Come by for a visit")}</h2>
+          <p className="section-intro">{t("Bring a family member or come on your own. Tell us what you’d like to try, or call to talk through your visit.")}</p>
+          <a href={CLUB_PHONE_LINK} className="text-link text-xl">{t('Call {phone}', { phone: CLUB_PHONE })}</a>
+          <p className="text-muted">{t("Daily, 7:30 AM – 8:00 PM")}</p>
+          <div className="flex flex-wrap gap-x-5 mt-3" role="group" aria-label={t("Messaging channels")}>
+            {['WhatsApp', 'Zalo'].map((channel) => (
+              <button type="button" key={channel} className="text-link" onClick={() => onChannelNotice(channel)}>
+                {channel}
+              </button>
+            ))}
           </div>
         </div>
-      </section>
 
-      {/* Signature Brand Gradient Divider */}
-      <div className="h-1.5 w-full brand-gradient-strip" aria-hidden="true" />
-
-      {/* Section 8B: Deep Espresso Brown Luxury Footer */}
-      <footer className="bg-[#583A21] text-[#F6F1E7]">
-        <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-16 lg:py-20">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-12 pb-14 border-b border-[#C58E2B]/40">
-            {/* Brand Column */}
-            <div className="lg:col-span-5 space-y-5">
-              <div className="flex items-center gap-3.5">
-                <SilverHarmonyLogo className="w-12 h-12 shrink-0" variant="ivory" />
-                <div>
-                  <span className="block font-serif text-2xl font-semibold tracking-[0.06em] text-[#F6F1E7]">
-                    SILVER HARMONY
-                  </span>
-                  <span className="block text-sm text-[#E2C799]">
-                    Health &amp; Connection Club
-                  </span>
-                </div>
-              </div>
-              <p className="text-base text-[#F6F1E7]/85 leading-relaxed max-w-md">
-                An unhurried social, wellness, and light-activity sanctuary created for older adults and cherished by their families.
-              </p>
-            </div>
-
-            {/* Quick Navigation */}
-            <div className="lg:col-span-3 space-y-4">
-              <h3 className="font-serif text-2xl font-medium text-[#E2C799]">
-                Explore the Club
-              </h3>
-              <ul className="space-y-3 text-base">
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('home', 'activities')}
-                    className="text-[#F6F1E7]/85 hover:text-[#E2C799] transition-colors"
-                  >
-                    Activities &amp; Calendar
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('home', 'safety')}
-                    className="text-[#F6F1E7]/85 hover:text-[#E2C799] transition-colors"
-                  >
-                    Safety &amp; Operational Standards
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('home', 'transport')}
-                    className="text-[#F6F1E7]/85 hover:text-[#E2C799] transition-colors"
-                  >
-                    Door-to-Door Transportation
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('logbook')}
-                    className="text-[#F6F1E7]/85 hover:text-[#E2C799] transition-colors"
-                  >
-                    The Log Book Gallery
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('blog')}
-                    className="text-[#F6F1E7]/85 hover:text-[#E2C799] transition-colors"
-                  >
-                    Journal &amp; Articles
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            {/* Club Address, Hours & Concierge Hotline */}
-            <div className="lg:col-span-4 space-y-4">
-              <h3 className="font-serif text-2xl font-medium text-[#E2C799]">
-                Visit &amp; Family Concierge
-              </h3>
-              <div className="space-y-3.5 text-base text-[#F6F1E7]/88">
-                <p className="flex items-start gap-3">
-                  <MapPin className="w-5 h-5 text-[#C58E2B] shrink-0 mt-1" />
-                  <span>
-                    28 Kim Ma Street, Ba Dinh District, Hanoi
-                  </span>
-                </p>
-                <p className="flex items-center gap-3">
-                  <Clock className="w-5 h-5 text-[#C58E2B] shrink-0" />
-                  <span>Daily Hours: 7:30 AM – 8:00 PM</span>
-                </p>
-                <p className="flex items-center gap-3">
-                  <Phone className="w-5 h-5 text-[#C58E2B] shrink-0" />
-                  <a
-                    href="tel:+842438906688"
-                    className="font-semibold text-[#F6F1E7] hover:text-[#E2C799] tabular-nums transition-colors"
-                  >
-                    Family Concierge Hotline: +84 24 3890 6688
-                  </a>
-                </p>
-              </div>
-            </div>
+        {step === 'sent' ? (
+          <div className="inquiry-form">
+            <h3 ref={formHeading} tabIndex={-1} className="text-2xl font-bold">{t('Visit request sent')}</h3>
+            <p>{t('Thank you. The club can use the phone number you provided to follow up.')}</p>
+            <button type="button" className="text-link" onClick={returnToForm}>{t('Send another request')}</button>
           </div>
-
-          <div className="pt-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#F6F1E7]/70">
-            <p>© {new Date().getFullYear()} Silver Harmony — Health &amp; Connection Club. All rights reserved.</p>
-            <p>Designed with warmth, dignity, and visual serenity.</p>
+        ) : step === 'review' ? (
+          <div className="inquiry-form">
+            <h3 ref={formHeading} tabIndex={-1} className="text-2xl font-bold">{t("Your visit details are ready")}</h3>
+            <p>{t(inquiryEndpoint
+              ? 'Check your details before sending your request to the club.'
+              : 'Call the club to share these details and ask for a callback or confirm a visit.')}</p>
+            <dl className="space-y-2 border-y border-rule py-3">
+              <div><dt className="font-bold">{t("Name")}</dt><dd>{fullName.trim()}</dd></div>
+              <div><dt className="font-bold">{t("Phone number")}</dt><dd>{phone.trim()}</dd></div>
+              <div><dt className="font-bold">{t("I’m interested in")}</dt><dd>{t(interest)}</dd></div>
+            </dl>
+            {delivery === 'rateLimited' && (
+              <p role="alert" className="text-brick">{t('The form is busy. Wait a moment and try again.')}</p>
+            )}
+            {delivery === 'failed' && (
+              <p role="alert" className="text-brick">{t('We could not confirm that your request was sent. Try again or call the club.')}</p>
+            )}
+            {inquiryEndpoint ? (
+              <>
+                <button type="button" className="button-primary w-fit disabled:opacity-70" disabled={delivery === 'sending'} onClick={sendInquiry}>
+                  {t(delivery === 'sending' ? 'Sending request…' : 'Send request')} <ArrowRight size={18} aria-hidden="true" />
+                </button>
+                <p className="sr-only" role="status">{delivery === 'sending' && t('Sending request…')}</p>
+                {delivery === 'failed' && <a href={CLUB_PHONE_LINK} className="text-link">{t('Call the club')}</a>}
+              </>
+            ) : (
+              <a href={CLUB_PHONE_LINK} className="button-primary w-fit">{t('Call the club')} <ArrowRight size={18} aria-hidden="true" /></a>
+            )}
+            <button type="button" className="text-link disabled:opacity-70" disabled={delivery === 'sending'} onClick={returnToForm}>{t('Edit details')}</button>
           </div>
-        </div>
-      </footer>
-    </>
+        ) : (
+          <form noValidate onSubmit={handleSubmit} className="inquiry-form" aria-describedby="inquiry-instructions">
+            <h3 className="text-2xl font-bold">{t("Prepare a callback request")}</h3>
+            <p id="inquiry-instructions" className="text-muted">{t(inquiryEndpoint
+              ? 'When you send the form, your details go to the club through Formspree so we can contact you.'
+              : 'These details stay on this page. Have them ready when you call the club.')}</p>
+            <div>
+              <label htmlFor="inquiry-name">{t("Full name")}</label>
+              <input ref={nameInput} id="inquiry-name" type="text" required autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} aria-invalid={error === 'name'} aria-describedby={error === 'name' ? 'name-error' : undefined} />
+              {error === 'name' && <p id="name-error" role="alert" className="text-brick">{t("Enter your name.")}</p>}
+            </div>
+            <div>
+              <label htmlFor="inquiry-phone">{t("Phone number")}</label>
+              <input ref={phoneInput} id="inquiry-phone" type="tel" required autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} aria-invalid={error === 'phone'} aria-describedby={error === 'phone' ? 'phone-error' : undefined} />
+              {error === 'phone' && <p id="phone-error" role="alert" className="text-brick">{t("Enter a phone number with 8 to 15 digits.")}</p>}
+            </div>
+            <div>
+              <label htmlFor="inquiry-interest">{t("I’m interested in")}</label>
+              <select id="inquiry-interest" value={interest} onChange={(event) => setInterest(event.target.value as InquiryInterest)}>
+                {interests.map((option) => <option key={option} value={option}>{t(option)}</option>)}
+              </select>
+            </div>
+            <button type="submit" className="button-primary w-fit">{t("Review visit details")} <ArrowRight size={18} aria-hidden="true" /></button>
+          </form>
+        )}
+      </div>
+    </section>
   );
-};
+}
+
+export function SiteFooter({ onNavigate }: { onNavigate: (view: PageView, sectionId?: string) => void }) {
+  const { t } = useLanguage();
+  return (
+    <footer className="site-footer">
+      <div className="site-container">
+        <div className="footer-content">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <SilverHarmonyLogo className="size-10" />
+              <span className="text-2xl font-bold">Silver Harmony</span>
+            </div>
+            <p>{t("Health & Connection Club")}</p>
+          </div>
+
+          <nav aria-label={t("Footer navigation")}>
+            <p className="font-bold">{t("Explore the club")}</p>
+            <ul>
+              <li><button type="button" className="text-link" onClick={() => onNavigate('home', 'activities')}>{t("Activities")}</button></li>
+              <li><button type="button" className="text-link" onClick={() => onNavigate('home', 'safety')}>{t("Safety & access")}</button></li>
+              <li><button type="button" className="text-link" onClick={() => onNavigate('home', 'transport')}>{t("Transport")}</button></li>
+              <li><button type="button" className="text-link" onClick={() => onNavigate('logbook')}>{t("Log book")}</button></li>
+              <li><button type="button" className="text-link" onClick={() => onNavigate('blog')}>{t("Journal")}</button></li>
+            </ul>
+          </nav>
+
+          <div>
+            <p className="font-bold">{t("Visit or call")}</p>
+            <address className="not-italic mt-2">
+              {t("89 Kim Ma Street, Ba Dinh District, Hanoi")}<br />
+              {t("Open daily, 7:30 AM – 8:00 PM")}<br />
+              <a href={CLUB_PHONE_LINK} className="text-link">{CLUB_PHONE}</a>
+            </address>
+          </div>
+        </div>
+
+        <div className="footer-credits">
+          <p>© {new Date().getFullYear()} Silver Harmony</p>
+          <details>
+            <summary className="cursor-pointer py-3">{t("Photo credits")}</summary>
+            <ul>
+              {Object.entries(PHOTO_CREDITS).map(([image, { author, source, url }]) => (
+                <li key={url}>
+                  <a className="text-link" href={url}>{t(PHOTO_ALT[image])} · {author} / {source}</a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      </div>
+    </footer>
+  );
+}

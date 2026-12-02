@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Silver Harmony</string>
+    <string name="title_activity_main">Silver Harmony</string>
+    <string name="package_name">com.silverharmony.club</string>
+    <string name="custom_url_scheme">com.silverharmony.club</string>
+</resources>

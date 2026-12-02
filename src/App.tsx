@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useLanguage } from './i18n';
+import { CLUB_PHONE, type DayKey } from './data/clubData';
 import { Navbar, NavSectionKey, PageView } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { ClubTourModal } from './components/ClubTourModal';
@@ -9,9 +11,11 @@ import { SafetySection } from './components/SafetySection';
 import { TransportSection } from './components/TransportSection';
 import { LogBookSection } from './components/LogBookSection';
 import { BlogSection } from './components/BlogSection';
+import { ClubChat } from './components/ClubChat';
 import {
   InquiryAndFooter,
   InquiryInterest,
+  SiteFooter,
 } from './components/InquiryAndFooter';
 
 const HOME_SECTION_MAP: { id: string; navKey: NavSectionKey }[] = [
@@ -31,31 +35,21 @@ function resolveNavKey(view: PageView, sectionId?: string): NavSectionKey {
   return match ? match.navKey : 'home';
 }
 
+function scrollBehavior() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+}
+
 export default function App() {
+  const { t } = useLanguage();
   const [activeView, setActiveView] = useState<PageView>('home');
   const [activeNavKey, setActiveNavKey] = useState<NavSectionKey>('home');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
-  const [largeText, setLargeText] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(false);
-  const [inquiryInterest, setInquiryInterest] =
-    useState<InquiryInterest>('Private Club Tour');
-  const [notice, setNotice] = useState<string | null>(null);
+  const [requestedCalendarDay, setRequestedCalendarDay] = useState<{ day: DayKey } | null>(null);
+  const [inquiryRequest, setInquiryRequest] =
+    useState<{ interest: InquiryInterest }>({ interest: 'Private Club Tour' });
+  const [notice, setNotice] = useState<{ channel: string; kind: 'social' | 'message' } | null>(null);
   const scrollSpyLockUntilRef = useRef<number>(0);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (largeText) {
-      root.classList.add('text-scale-large');
-    } else {
-      root.classList.remove('text-scale-large');
-    }
-  }, [largeText]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   useEffect(() => {
     if (activeView !== 'home') {
@@ -117,7 +111,9 @@ export default function App() {
     window.requestAnimationFrame(() => {
       const el = document.getElementById(sectionId);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
       }
     });
   }, []);
@@ -134,13 +130,10 @@ export default function App() {
       }
 
       if (view === 'home' && sectionId) {
-        if (sectionId === 'hero') {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        } else {
-          window.setTimeout(() => scrollToSection(sectionId), 40);
-        }
+        if (sectionId === 'hero') window.scrollTo({ top: 0, behavior: scrollBehavior() });
+        window.setTimeout(() => scrollToSection(sectionId), 40);
       } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollBehavior() });
       }
     },
     [scrollToSection]
@@ -148,7 +141,7 @@ export default function App() {
 
   const handleBookVisit = useCallback(
     (interest: InquiryInterest = 'Private Club Tour') => {
-      setInquiryInterest(interest);
+      setInquiryRequest({ interest });
       if (activeView !== 'home') {
         setActiveView('home');
         setSelectedArticleId(null);
@@ -160,31 +153,33 @@ export default function App() {
     [activeView, scrollToSection]
   );
 
+  useEffect(() => {
+    if (activeView !== 'home') {
+      document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+    }
+  }, [activeView, selectedArticleId]);
+
   const handleOpenArticle = useCallback((articleId: string) => {
     setSelectedArticleId(articleId);
     setActiveNavKey('logbook');
     setActiveView('blog');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
   }, []);
 
   const handleSocialClick = useCallback((channel: string) => {
-    setNotice(
-      `Silver Harmony Hanoi on ${channel} — Follow @SilverHarmonyClub or reach our Family Concierge at +84 24 3890 6688.`
-    );
+    setNotice({ channel, kind: 'social' });
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F1E7] text-[#583A21]">
+    <div className="min-h-screen flex flex-col">
+      <a className="button-primary skip-link" href="#main-content">{t("Skip to content")}</a>
       <Navbar
-        activeView={activeView}
         activeNavKey={activeNavKey}
         onNavigate={handleNavigate}
-        largeText={largeText}
-        onToggleLargeText={() => setLargeText((prev) => !prev)}
         onBookVisit={() => handleBookVisit('Private Club Tour')}
       />
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1">
         {activeView === 'home' && (
           <>
             <HeroSection
@@ -193,15 +188,9 @@ export default function App() {
               onSocialClick={handleSocialClick}
             />
 
-            <PillarsSection
-              onBookTrial={(interest) =>
-                handleBookVisit(
-                  (interest as InquiryInterest) || 'Private Club Tour'
-                )
-              }
-            />
+            <PillarsSection onBookTrial={() => handleBookVisit()} />
 
-            <WeatherCalendarSection />
+            <WeatherCalendarSection requestedDay={requestedCalendarDay} />
 
             <SafetySection />
 
@@ -216,9 +205,7 @@ export default function App() {
 
             <BlogSection
               mode="preview"
-              selectedArticleId={null}
               onOpenArticle={handleOpenArticle}
-              onCloseArticle={() => setSelectedArticleId(null)}
               onViewAllArticles={() => {
                 setSelectedArticleId(null);
                 handleNavigate('blog');
@@ -241,38 +228,46 @@ export default function App() {
             onOpenArticle={handleOpenArticle}
             onCloseArticle={() => {
               setSelectedArticleId(null);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              window.scrollTo({ top: 0, behavior: scrollBehavior() });
             }}
             onBackHome={() => handleNavigate('home', 'hero')}
           />
         )}
 
         <InquiryAndFooter
-          defaultInterest={inquiryInterest}
-          onNavigate={handleNavigate}
-          onChannelNotice={(message) => setNotice(message)}
+          request={inquiryRequest}
+          onChannelNotice={(channel) => setNotice({ channel, kind: 'message' })}
         />
       </main>
-
-      <ClubTourModal
-        isOpen={tourOpen}
-        onClose={() => setTourOpen(false)}
-        onScheduleVisit={() => handleBookVisit('Private Club Tour')}
+      <SiteFooter onNavigate={handleNavigate} />
+      <ClubChat
+        onInquiry={handleBookVisit}
+        onViewSchedule={(day) => {
+          if (day) setRequestedCalendarDay({ day });
+          handleNavigate('home', 'calendar');
+        }}
       />
 
-      {/* Gentle High-Contrast Concierge Toast */}
+      {tourOpen && (
+        <ClubTourModal
+          onClose={() => setTourOpen(false)}
+          onScheduleVisit={() => handleBookVisit('Private Club Tour')}
+        />
+      )}
+
       {notice && (
         <div
           role="status"
-          aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-xl w-[calc(100%-2rem)] rounded-2xl bg-[#583A21] text-[#F6F1E7] border border-[#C58E2B] px-5 py-4 shadow-2xl flex items-center justify-between gap-4"
+          className="[--focus-color:#f0cca5] fixed bottom-20 left-1/2 -translate-x-1/2 z-50 max-w-xl w-[calc(100%-2rem)] rounded bg-ink text-paper border border-rule px-5 py-4 flex items-center justify-between gap-4"
         >
-          <p className="text-base leading-snug">{notice}</p>
+          <p className="text-base leading-snug">{notice.kind === 'social'
+            ? t('Silver Harmony Hanoi on {channel} — Follow @SilverHarmonyClub or reach our Family Concierge at {phone}.', { channel: notice.channel, phone: CLUB_PHONE })
+            : t('{channel} contact · Silver Harmony Hanoi · {phone}', { channel: notice.channel, phone: CLUB_PHONE })}</p>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            aria-label="Dismiss message"
-            className="w-9 h-9 rounded-full bg-[#F6F1E7]/15 hover:bg-[#F6F1E7]/25 flex items-center justify-center shrink-0 transition-colors"
+            aria-label={t("Dismiss message")}
+            className="min-w-11 min-h-11 rounded bg-paper/15 hover:bg-paper/25 flex items-center justify-center shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
